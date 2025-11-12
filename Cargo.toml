@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 anyhow = "1.0.100"
 clap = { version = "4.0", features = ["derive"] }
+nu-ansi-term = "0.50.3"
 rustyline = "17.0.2"
 sqlparser = "0.59.0"
 thiserror = "2.0.17"

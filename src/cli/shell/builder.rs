@@ -2,12 +2,14 @@ use crate::{
     cli::{
         commands::manager::CommandManager,
         executors::executor::{InternalContext, InternalExecutor, ReplError, SqlExecutor},
+        helper::ESQLHelper,
         shell::args::ShellArgs,
+        ui::{get_prompt, print_error},
     },
     datasource::catalog::Catalog,
 };
 use anyhow::Result;
-use rustyline::{DefaultEditor, error::ReadlineError};
+use rustyline::{DefaultEditor, Editor, error::ReadlineError, history::FileHistory};
 
 pub enum IterationCondition {
     CONTINUE,
@@ -84,9 +86,20 @@ impl Shell {
     }
 
     pub async fn repl(&mut self, con: &'static str) -> Result<i32> {
-        let mut editor = DefaultEditor::new()?;
+        let commands: Vec<String> = self
+            .manager
+            .iter()
+            .map(|c| format!(".{}", c.name()))
+            .collect();
+
+        let helper = ESQLHelper::new(commands);
+
+        let mut editor: Editor<ESQLHelper, FileHistory> = Editor::new()?;
+        editor.set_helper(Some(helper));
+
+        let prompt = get_prompt();
         loop {
-            let line = editor.readline("esql >> ");
+            let line = editor.readline(&prompt);
             let iteration_condition = match line {
                 Ok(input) => {
                     let input = input.trim();
@@ -102,17 +115,17 @@ impl Shell {
                             if let Some(repl_err) = e.downcast_ref::<ReplError>() {
                                 match repl_err {
                                     ReplError::QueryError(msg) => {
-                                        eprintln!("Erreur SQL : {}", msg);
+                                        print_error(msg);
                                         IterationCondition::CONTINUE // on reste dans le shell
                                     }
                                     ReplError::InternalError(msg) => {
-                                        eprintln!("Erreur interne : {}", msg);
+                                        print_error(msg);
                                         IterationCondition::EXIT(1) // on quitte
                                     }
                                 }
                             } else {
                                 // Erreur inattendue, on quitte
-                                eprintln!("Erreur inattendue : {:?}", e);
+                                print_error("Unexpected");
                                 IterationCondition::EXIT(1)
                             }
                         }
